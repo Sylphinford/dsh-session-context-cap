@@ -14,7 +14,7 @@
   - 当前会话已用上下文估算与百分比；
   - 「恢复默认（跟随模型）」按钮。
 - 设置上限的会话会在**自己的阈值提前触发压缩**，不改全局模型配置；没设上限的会话保持 DSH 原生行为。
-- 设了上限的会话在输入框下方显示一枚小标记：`本会话上限 200K · 45%`；没设上限的会话不显示任何额外内容（全新空会话首屏时 DSH 不渲染该底栏插槽，发送首条消息后出现）。
+- 设了上限的会话在输入框下方显示一枚紧凑标记：仪表盘图标 + 占用百分比（如 `69%`），悬停显示完整信息；点击标记弹出详情面板（滑块、可调范围、自动压缩阈值、当前用量、恢复默认）。没设上限的会话不显示任何额外内容（全新空会话首屏时 DSH 不渲染该底栏插槽，发送首条消息后出现）。
 - 上限按 `sessionId` 持久化，重启 DSH 或重新打开该会话后仍有效；不同会话互不影响。
 - 切换模型后自动按新模型窗口重新计算范围和阈值；旧上限高于新窗口时按新窗口生效，可在面板里重置。
 
@@ -34,7 +34,7 @@ Windows（PowerShell / cmd）把 `file:$PWD` 换成目录的绝对路径，例�
 
 ```bash
 npm pack
-dsh plugin --profile desktop add "file:$PWD/dsh-session-context-cap-0.1.0.tgz"
+dsh plugin --profile desktop add "file:$PWD/dsh-session-context-cap-0.1.1.tgz"
 ```
 
 安装后**重启 DeepSeek Harness**，在「设置 → 插件」中能看到「会话上下文上限」。
@@ -68,7 +68,7 @@ dsh plugin --profile desktop add "file:$PWD/dsh-session-context-cap-0.1.0.tgz"
 - **浏览器半边**（`src/client.jsx`，构建为 `client.js`）
   - 在 `conversation.input.model.options` 注册菜单行；
   - 在 `conversation.input.model.pane` 注册 key 为 `session-context-cap` 的详情面板；
-  - 在 `conversation.composer.dock` 注册仅在设置上限后显示的用量标记；
+  - 在 `conversation.composer.dock` 注册仅在设置上限后显示的图标 + 百分比标记，点击打开详情弹层；
   - 通过同源 `fetch` 调用宿主接口，并用自定义事件在三个位置间同步状态。
 
 ## 数据与权限
@@ -94,7 +94,7 @@ npm test           # 宿主逻辑单元测试（node --test）
 - 若挂载的压缩实现不是 `compaction-basic`（例如改用 `dsh-live-compact`），阈值、headroom 等策略会退回默认值（80% / 64K / 16%）；`compactRegion` 仍走 `compaction` 服务抽象接口。
 - 压缩阈值沿用 compaction-basic 的预算规则：`min(窗口 × 压缩比例, 窗口 − 输出预留 − headroom)`，且需大于保留尾部预算；可调下限由当前模型的输出预留与 headroom 决定（例如 1M 窗口、无输出预留时约 79K；输出预留 64K 时约 142K）。
 - 上限在**下一次准备请求时**生效：调整的当下不会立即压缩已有历史，发送下一条消息前会按新上限判断并压缩。
-- 内置上下文占用圆环仍按模型真实窗口显示百分比；设置上限后，输入框下方会出现「本会话上限 X · Y%」标记，按会话上限显示占用比例。
+- 内置上下文占用圆环仍按模型真实窗口显示百分比；设置上限后，输入框下方会出现「仪表盘图标 + Y%」标记，按会话上限显示占用比例，点击可查看并调整详情。
 
 ## 目录结构
 

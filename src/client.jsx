@@ -5,7 +5,8 @@
  * detail pane with a slider / step buttons, and a compact dock indicator that
  * appears only while the current session carries its own limit.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 const NS = 'session-context-cap'
 const API_PATH = '/api/dsh-session-context-cap'
@@ -36,9 +37,8 @@ const zh = {
   'reason.auto-compaction-off': '自动压缩已关闭，上下文上限不会触发压缩。',
   'reason.window-too-small': '当前模型的窗口不足以同时预留输出和压缩空间。',
   'reason.generic': '当前无法设置上下文上限。',
-  'chip.label': '本会话上限 {window}',
   'chip.percent': '{percent}%',
-  'chip.tooltip': '仅当前会话生效：上下文达到 {threshold} 时自动压缩',
+  'chip.tooltip': '本会话上限 {window} · 已用 {percent}% · 点击查看详情',
   'error.generic': '操作失败，请重试。',
 }
 
@@ -66,9 +66,8 @@ const en = {
   'reason.auto-compaction-off': 'Automatic compaction is off, so a context limit cannot take effect.',
   'reason.window-too-small': 'This model window is too small for the reserved output and compaction headroom.',
   'reason.generic': 'A context limit cannot be set right now.',
-  'chip.label': 'Session limit {window}',
   'chip.percent': '{percent}%',
-  'chip.tooltip': 'This session only: compacts at {threshold}',
+  'chip.tooltip': 'Session limit {window} · {percent}% used · click for details',
   'error.generic': 'Something went wrong. Try again.',
 }
 
@@ -182,14 +181,29 @@ const CSS = `
 }
 @keyframes dsh-scc-spin { to { transform: rotate(360deg); } }
 .dsh-scc-chip {
-  display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 8px;
-  border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-tertiary);
-  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px); font-weight: 400;
-  font-variant-numeric: tabular-nums;
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: inherit; font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  font-weight: 400; font-variant-numeric: tabular-nums;
   line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
-  white-space: nowrap;
+  white-space: nowrap; cursor: pointer;
 }
-.dsh-scc-chip b { font-weight: 600; color: var(--dsw-alias-label-secondary); }
+.dsh-scc-chip svg { display: block; flex: none; }
+.dsh-scc-chip[aria-expanded='true'] { color: var(--dsw-alias-label-secondary); }
+@media (hover: hover) {
+  .dsh-scc-chip:hover { color: var(--dsw-alias-label-secondary); }
+}
+.dsh-scc-chip:focus-visible { color: var(--dsw-alias-label-primary); }
+.dsh-scc-popover {
+  position: fixed; z-index: 1100; margin: 0; overflow: auto; overscroll-behavior: contain;
+  box-sizing: border-box; padding: 6px; border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-specific-menu); backdrop-filter: var(--dsw-menu-backdrop-filter);
+  box-shadow: var(--dsw-elevation-prominent);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-scc-popover:focus { outline: none; }
 `
 
 function formatTokens(value) {
@@ -564,22 +578,125 @@ function CapPane({ sessionId, locked, t }) {
   )
 }
 
-/** Compact dock indicator shown only while the current session has its own limit. */
+function CapIcon({ size = 14 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M4.5 17a7.5 7.5 0 0 1 15 0" />
+      <path d="M12 17l3.4-4.2" />
+      <circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/**
+ * Compact dock indicator: a gauge icon plus the usage percentage. Clicking it
+ * opens the full detail pane (slider, threshold, usage, reset) in a popover.
+ */
 function CapChip({ sessionId, useProjection, t }) {
   const { state } = useCapState(sessionId)
   const pressure = useProjection('contextPressure')
-  if (!state || !state.supported || state.cap === null || state.effectiveWindow === null) return null
+  const [open, setOpen] = useState(false)
+  const [position, setPosition] = useState(null)
+  const triggerRef = useRef(null)
+  const panelRef = useRef(null)
+  const instance = useId()
+  const panelId = `dsh-scc-popover-${instance.replace(/:/g, '')}`
+  const hasCap = Boolean(state && state.supported && state.cap !== null && state.effectiveWindow !== null)
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current
+    if (!trigger || typeof window === 'undefined') return
+    const rect = trigger.getBoundingClientRect()
+    const margin = Math.min(12, window.innerWidth / 2)
+    const width = Math.max(0, Math.min(320, window.innerWidth - margin * 2))
+    const left = Math.max(margin, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - margin))
+    const above = Math.max(0, rect.top - margin - 8)
+    const below = Math.max(0, window.innerHeight - rect.bottom - margin - 8)
+    setPosition({
+      left,
+      width,
+      maxHeight: Math.max(120, above >= below ? above : below),
+      ...(above >= below
+        ? { bottom: Math.max(margin, window.innerHeight - rect.top + 8) }
+        : { top: Math.min(window.innerHeight - margin, rect.bottom + 8) }),
+    })
+  }, [])
+
+  useEffect(() => {
+    setOpen(false)
+    setPosition(null)
+  }, [sessionId])
+
+  useEffect(() => {
+    if (!hasCap) setOpen(false)
+  }, [hasCap])
+
+  useEffect(() => {
+    if (!open) return undefined
+    updatePosition()
+    const outside = (event) => {
+      if (!triggerRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) setOpen(false)
+    }
+    const escape = (event) => {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      triggerRef.current?.focus?.()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', escape)
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('keydown', escape)
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [open, updatePosition])
+
+  useEffect(() => {
+    if (open && position) panelRef.current?.focus?.({ preventScroll: true })
+  }, [open, position])
+
+  if (!hasCap) return null
   const used = pressure?.projectedTokens ?? pressure?.pressureTokens ?? state.usage
-  const percent = Math.min(100, Math.round(used / state.effectiveWindow * 100))
-  const tooltip = state.threshold !== null
-    ? t('chip.tooltip', { threshold: formatTokens(state.threshold) })
-    : t('row.title')
+  const percent = Math.max(0, Math.min(100, Math.round(used / state.effectiveWindow * 100)))
+  const windowText = formatTokens(state.effectiveWindow)
+  const label = t('chip.tooltip', { window: windowText, percent })
+  const panel = open && position
+    ? (
+      <div
+        ref={panelRef}
+        id={panelId}
+        className="dsh-scc-popover"
+        role="dialog"
+        aria-label={t('pane.title')}
+        tabIndex={-1}
+        style={position}
+      >
+        <CapPane sessionId={sessionId} locked={false} t={t} />
+      </div>
+    )
+    : null
   return (
-    <span className="dsh-scc-chip" title={tooltip}>
-      <span>{t('chip.label', { window: formatTokens(state.effectiveWindow) })}</span>
-      <span aria-hidden="true">·</span>
-      <b>{t('chip.percent', { percent })}</b>
-    </span>
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="dsh-scc-chip"
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-controls={open ? panelId : undefined}
+        aria-expanded={open}
+        title={label}
+        onClick={() => setOpen(value => !value)}
+      >
+        <CapIcon />
+        <span>{t('chip.percent', { percent })}</span>
+      </button>
+      {panel !== null && typeof document !== 'undefined' ? createPortal(panel, document.body) : panel}
+    </>
   )
 }
 

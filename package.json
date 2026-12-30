@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-context-cap",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Per-session context limit for DeepSeek Harness: pick a context cap in the composer model menu and compact that session early, without changing global settings or other sessions.",
   "license": "MIT",
   "author": "Sylphinford",

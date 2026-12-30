@@ -35,6 +35,7 @@ __export(client_exports, {
 });
 module.exports = __toCommonJS(client_exports);
 var import_react = __toESM(require("react"), 1);
+var import_react_dom = require("react-dom");
 var NS = "session-context-cap";
 var API_PATH = "/api/dsh-session-context-cap";
 var PANE_KEY = "session-context-cap";
@@ -63,9 +64,8 @@ var zh = {
   "reason.auto-compaction-off": "\u81EA\u52A8\u538B\u7F29\u5DF2\u5173\u95ED\uFF0C\u4E0A\u4E0B\u6587\u4E0A\u9650\u4E0D\u4F1A\u89E6\u53D1\u538B\u7F29\u3002",
   "reason.window-too-small": "\u5F53\u524D\u6A21\u578B\u7684\u7A97\u53E3\u4E0D\u8DB3\u4EE5\u540C\u65F6\u9884\u7559\u8F93\u51FA\u548C\u538B\u7F29\u7A7A\u95F4\u3002",
   "reason.generic": "\u5F53\u524D\u65E0\u6CD5\u8BBE\u7F6E\u4E0A\u4E0B\u6587\u4E0A\u9650\u3002",
-  "chip.label": "\u672C\u4F1A\u8BDD\u4E0A\u9650 {window}",
   "chip.percent": "{percent}%",
-  "chip.tooltip": "\u4EC5\u5F53\u524D\u4F1A\u8BDD\u751F\u6548\uFF1A\u4E0A\u4E0B\u6587\u8FBE\u5230 {threshold} \u65F6\u81EA\u52A8\u538B\u7F29",
+  "chip.tooltip": "\u672C\u4F1A\u8BDD\u4E0A\u9650 {window} \xB7 \u5DF2\u7528 {percent}% \xB7 \u70B9\u51FB\u67E5\u770B\u8BE6\u60C5",
   "error.generic": "\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002"
 };
 var en = {
@@ -92,9 +92,8 @@ var en = {
   "reason.auto-compaction-off": "Automatic compaction is off, so a context limit cannot take effect.",
   "reason.window-too-small": "This model window is too small for the reserved output and compaction headroom.",
   "reason.generic": "A context limit cannot be set right now.",
-  "chip.label": "Session limit {window}",
   "chip.percent": "{percent}%",
-  "chip.tooltip": "This session only: compacts at {threshold}",
+  "chip.tooltip": "Session limit {window} \xB7 {percent}% used \xB7 click for details",
   "error.generic": "Something went wrong. Try again."
 };
 var CSS = `
@@ -207,14 +206,29 @@ var CSS = `
 }
 @keyframes dsh-scc-spin { to { transform: rotate(360deg); } }
 .dsh-scc-chip {
-  display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 8px;
-  border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-tertiary);
-  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px); font-weight: 400;
-  font-variant-numeric: tabular-nums;
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: inherit; font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  font-weight: 400; font-variant-numeric: tabular-nums;
   line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
-  white-space: nowrap;
+  white-space: nowrap; cursor: pointer;
 }
-.dsh-scc-chip b { font-weight: 600; color: var(--dsw-alias-label-secondary); }
+.dsh-scc-chip svg { display: block; flex: none; }
+.dsh-scc-chip[aria-expanded='true'] { color: var(--dsw-alias-label-secondary); }
+@media (hover: hover) {
+  .dsh-scc-chip:hover { color: var(--dsw-alias-label-secondary); }
+}
+.dsh-scc-chip:focus-visible { color: var(--dsw-alias-label-primary); }
+.dsh-scc-popover {
+  position: fixed; z-index: 1100; margin: 0; overflow: auto; overscroll-behavior: contain;
+  box-sizing: border-box; padding: 6px; border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-specific-menu); backdrop-filter: var(--dsw-menu-backdrop-filter);
+  box-shadow: var(--dsw-elevation-prominent);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-scc-popover:focus { outline: none; }
 `;
 function formatTokens(value) {
   if (typeof value !== "number" || !Number.isFinite(value)) return "\u2014";
@@ -486,14 +500,118 @@ function CapPane({ sessionId, locked, t }) {
     t("pane.reset")
   ) : null);
 }
+function CapIcon({ size = 14 }) {
+  return /* @__PURE__ */ import_react.default.createElement(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "1.6",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      focusable: "false"
+    },
+    /* @__PURE__ */ import_react.default.createElement("path", { d: "M4.5 17a7.5 7.5 0 0 1 15 0" }),
+    /* @__PURE__ */ import_react.default.createElement("path", { d: "M12 17l3.4-4.2" }),
+    /* @__PURE__ */ import_react.default.createElement("circle", { cx: "12", cy: "17", r: "1.2", fill: "currentColor", stroke: "none" })
+  );
+}
 function CapChip({ sessionId, useProjection, t }) {
   const { state } = useCapState(sessionId);
   const pressure = useProjection("contextPressure");
-  if (!state || !state.supported || state.cap === null || state.effectiveWindow === null) return null;
+  const [open, setOpen] = (0, import_react.useState)(false);
+  const [position, setPosition] = (0, import_react.useState)(null);
+  const triggerRef = (0, import_react.useRef)(null);
+  const panelRef = (0, import_react.useRef)(null);
+  const instance = (0, import_react.useId)();
+  const panelId = `dsh-scc-popover-${instance.replace(/:/g, "")}`;
+  const hasCap = Boolean(state && state.supported && state.cap !== null && state.effectiveWindow !== null);
+  const updatePosition = (0, import_react.useCallback)(() => {
+    const trigger = triggerRef.current;
+    if (!trigger || typeof window === "undefined") return;
+    const rect = trigger.getBoundingClientRect();
+    const margin = Math.min(12, window.innerWidth / 2);
+    const width = Math.max(0, Math.min(320, window.innerWidth - margin * 2));
+    const left = Math.max(margin, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - margin));
+    const above = Math.max(0, rect.top - margin - 8);
+    const below = Math.max(0, window.innerHeight - rect.bottom - margin - 8);
+    setPosition({
+      left,
+      width,
+      maxHeight: Math.max(120, above >= below ? above : below),
+      ...above >= below ? { bottom: Math.max(margin, window.innerHeight - rect.top + 8) } : { top: Math.min(window.innerHeight - margin, rect.bottom + 8) }
+    });
+  }, []);
+  (0, import_react.useEffect)(() => {
+    setOpen(false);
+    setPosition(null);
+  }, [sessionId]);
+  (0, import_react.useEffect)(() => {
+    if (!hasCap) setOpen(false);
+  }, [hasCap]);
+  (0, import_react.useEffect)(() => {
+    if (!open) return void 0;
+    updatePosition();
+    const outside = (event) => {
+      if (!triggerRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus?.();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, updatePosition]);
+  (0, import_react.useEffect)(() => {
+    if (open && position) panelRef.current?.focus?.({ preventScroll: true });
+  }, [open, position]);
+  if (!hasCap) return null;
   const used = pressure?.projectedTokens ?? pressure?.pressureTokens ?? state.usage;
-  const percent = Math.min(100, Math.round(used / state.effectiveWindow * 100));
-  const tooltip = state.threshold !== null ? t("chip.tooltip", { threshold: formatTokens(state.threshold) }) : t("row.title");
-  return /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-scc-chip", title: tooltip }, /* @__PURE__ */ import_react.default.createElement("span", null, t("chip.label", { window: formatTokens(state.effectiveWindow) })), /* @__PURE__ */ import_react.default.createElement("span", { "aria-hidden": "true" }, "\xB7"), /* @__PURE__ */ import_react.default.createElement("b", null, t("chip.percent", { percent })));
+  const percent = Math.max(0, Math.min(100, Math.round(used / state.effectiveWindow * 100)));
+  const windowText = formatTokens(state.effectiveWindow);
+  const label = t("chip.tooltip", { window: windowText, percent });
+  const panel = open && position ? /* @__PURE__ */ import_react.default.createElement(
+    "div",
+    {
+      ref: panelRef,
+      id: panelId,
+      className: "dsh-scc-popover",
+      role: "dialog",
+      "aria-label": t("pane.title"),
+      tabIndex: -1,
+      style: position
+    },
+    /* @__PURE__ */ import_react.default.createElement(CapPane, { sessionId, locked: false, t })
+  ) : null;
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      ref: triggerRef,
+      type: "button",
+      className: "dsh-scc-chip",
+      "aria-label": label,
+      "aria-haspopup": "dialog",
+      "aria-controls": open ? panelId : void 0,
+      "aria-expanded": open,
+      title: label,
+      onClick: () => setOpen((value) => !value)
+    },
+    /* @__PURE__ */ import_react.default.createElement(CapIcon, null),
+    /* @__PURE__ */ import_react.default.createElement("span", null, t("chip.percent", { percent }))
+  ), panel !== null && typeof document !== "undefined" ? (0, import_react_dom.createPortal)(panel, document.body) : panel);
 }
 function ensureStyle() {
   if (document.getElementById("dsh-session-context-cap-style") !== null) return;
