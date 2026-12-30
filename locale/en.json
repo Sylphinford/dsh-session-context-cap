@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session Context Cap",
+    "description": "Set a separate context limit for the current session from the composer model menu. The session compacts early at its own threshold, without touching global model settings or other sessions."
+  }
+}

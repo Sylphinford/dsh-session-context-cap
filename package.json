@@ -1,0 +1,66 @@
+{
+  "name": "dsh-session-context-cap",
+  "version": "0.1.0",
+  "description": "Per-session context limit for DeepSeek Harness: pick a context cap in the composer model menu and compact that session early, without changing global settings or other sessions.",
+  "license": "MIT",
+  "author": "Sylphinford",
+  "type": "module",
+  "main": "host.js",
+  "icon": "icon.svg",
+  "exports": {
+    ".": "./host.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "host.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": ">=0.3.0-rc.1 <0.4.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node --check host.js && node --check client.js",
+    "test": "node --test test/host.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "context",
+    "compaction"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-ui-session"
+      ]
+    },
+    "compatibility": {
+      "dshReleases": {
+        "0.3.0-rc.1": "compatible",
+        "0.3.0-rc.2": "compatible",
+        "0.3.0-rc.3": "compatible",
+        "0.3.0-rc.4": "compatible"
+      }
+    }
+  }
+}

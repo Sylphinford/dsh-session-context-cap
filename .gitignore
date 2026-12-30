@@ -1,0 +1,17 @@
+# dependencies
+node_modules/
+
+# build outputs / package artifacts
+*.tgz
+coverage/
+
+# local temp and logs
+.temp/
+*.log
+npm-debug.log*
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
