@@ -1,7 +1,7 @@
 # dependencies
 node_modules/
 
-# build outputs / package artifacts
+# package artifacts (client.js is a committed build artifact — do not ignore it)
 *.tgz
 coverage/
 
@@ -9,6 +9,16 @@ coverage/
 .temp/
 *.log
 npm-debug.log*
+
+# local env files (never commit credentials)
+.env
+.env.*
+
+# package manager cache
+.pnpm-store/
+
+# local tooling data
+.workbuddy/
 
 # editor / OS
 .DS_Store
